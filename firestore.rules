@@ -1,0 +1,167 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Document ID: {userId}
+    // Fields:
+    //   - uid: string (required, immutable)
+    //   - name: string (required)
+    //   - email: string (required, immutable)
+    //   - role: string (required) - 'superadmin', 'admin', 'driver', 'pending'
+    //   - businessId: string (optional)
+    //   - subscriptionStatus: string (optional)
+    //   - createdAt: timestamp (required, immutable)
+    //
+    // Collection: businesses
+    // Document ID: {businessId}
+    // Fields:
+    //   - name: string (required)
+    //   - adminId: string (required)
+    //   - subscriptionStatus: string (required)
+    //   - createdAt: timestamp (required, immutable)
+    //
+    // Collection: deliveries
+    // Document ID: {deliveryId}
+    // Fields:
+    //   - businessId: string (optional/required)
+    //   - driverId: string (required, immutable)
+    //   - driverName: string (required)
+    //   - clientName: string (required)
+    //   - address: string (required)
+    //   - price: number (required)
+    //   - deliveryFee: number (optional)
+    //   - paymentMethod: string (required) - 'cash', 'momo', 'mopay'
+    //   - withDeliveryFee: boolean (required)
+    //   - status: string (required) - 'pending', 'assigned', 'delivered'
+    //   - tourId: string (optional)
+    //   - reconciled: boolean (required)
+    //   - createdAt: timestamp (required, immutable)
+    //
+    // Collection: tours
+    // Document ID: {tourId}
+    // Fields:
+    //   - businessId: string (required)
+    //   - driverId: string (required)
+    //   - driverName: string (required)
+    //   - startTime: timestamp (required)
+    //   - endTime: timestamp (optional)
+    //   - status: string (required) - 'active', 'closed'
+    //   - type: string (required) - 'tour', 'quick_delivery'
+    //
+    // Collection: attendances
+    // Document ID: {attendanceId}
+    // Fields:
+    //   - businessId: string (required)
+    //   - driverId: string (required)
+    //   - driverName: string (required)
+    //   - date: string (required)
+    //   - arrivalTime: timestamp (required)
+    //   - position: number (required)
+    //   - location: map (optional)
+    //
+    // Collection: expenses
+    // Document ID: {expenseId}
+    // Fields:
+    //   - businessId: string (required)
+    //   - driverId: string (required)
+    //   - amount: number (required)
+    //   - description: string (required)
+    //   - date: timestamp (required)
+    //
+    // Collection: notifications
+    // Document ID: {notificationId}
+    // Fields:
+    //   - businessId: string (optional)
+    //   - title: string (required)
+    //   - message: string (required)
+    //   - type: string (required) - 'new_delivery', 'new_user', 'status_change'
+    //   - read: boolean (required)
+    //   - createdAt: timestamp (required, immutable)
+    //   - link: string (optional)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isSuperAdmin() {
+      return isAuthenticated() && (
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'superadmin') ||
+        (request.auth.token.email == "quentinadonai@gmail.com" && request.auth.token.email_verified == true)
+      );
+    }
+
+    function isAdmin() {
+      return isAuthenticated() && exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+             get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    function isDriver() {
+      return isAuthenticated() && exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+             get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'driver';
+    }
+
+    function getUserBusinessId() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.businessId;
+    }
+
+    // For simplicity in this prototype, we'll allow superadmin to do anything,
+    // and admins to do anything within their business.
+    // Drivers can read/write their own data.
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      allow read: if isAuthenticated(); // Simplified for prototype
+      allow write: if isAuthenticated(); // Simplified for prototype
+    }
+
+    match /businesses/{businessId} {
+      allow read: if isAuthenticated();
+      allow write: if isSuperAdmin() || (isAdmin() && getUserBusinessId() == businessId);
+    }
+
+    match /deliveries/{deliveryId} {
+      allow read: if isAuthenticated();
+      allow write: if isAuthenticated();
+    }
+
+    match /tours/{tourId} {
+      allow read: if isAuthenticated();
+      allow write: if isAuthenticated();
+    }
+
+    match /attendances/{attendanceId} {
+      allow read: if isAuthenticated();
+      allow write: if isAuthenticated();
+    }
+
+    match /expenses/{expenseId} {
+      allow read: if isAuthenticated();
+      allow write: if isAuthenticated();
+    }
+
+    match /notifications/{notificationId} {
+      allow read: if isAuthenticated();
+      allow write: if isAuthenticated();
+    }
+  }
+}
